@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>露点温度计算工具</title>
+  <style>
+    /* ==========================================================================
+       设计系统变量：现代工业实验室极简风（零外部依赖）
+       ========================================================================== */
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-target: #eff6ff;
+      --border-light: #e2e8f0;
+      --border-focus: #2563eb;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-soft: #dbeafe;
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-text: #dc2626;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #b45309;
+      --radius-card: 16px;
+      --radius-md: 12px;
+      --radius-sm: 10px;
+      --shadow-primary: 0 10px 26px -6px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+      --shadow-secondary: 0 4px 16px -4px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+    }
+
+    /* 隐藏 number 输入框默认上下箭头，保持界面整洁 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* ==========================================================================
+       主容器（最大宽度 560px 居中，适配微信内置浏览器与桌面端）
+       ========================================================================== */
+    .container {
+      width: 100%;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 18px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .page-header {
+      text-align: center;
+      padding: 2px 0;
+    }
+
+    .page-header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+
+    /* ==========================================================================
+       卡片容器与主次区分
+       ========================================================================== */
+    .card {
+      background: var(--bg-card);
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-light);
+      overflow: hidden;
+    }
+
+    /* 板块一：主板块（顶部蓝色强调条） */
+    .card-primary {
+      border-top: 4px solid var(--primary);
+      box-shadow: var(--shadow-primary);
+      padding: 18px 18px 20px;
+    }
+
+    /* 板块二：辅助板块 */
+    .card-secondary {
+      box-shadow: var(--shadow-secondary);
+      padding: 18px 18px 20px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .card-secondary .card-title {
+      font-size: 15.5px;
+      color: #1e293b;
+    }
+
+    .badge-primary {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .badge-secondary {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       提示横幅（错误 / 饱和限制温和提示）
+       ========================================================================== */
+    .msg-box {
+      display: none;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.45;
+      margin-top: 12px;
+    }
+
+    .msg-box.visible {
+      display: flex;
+    }
+
+    .msg-error {
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+    }
+
+    .msg-warn {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .msg-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* ==========================================================================
+       板块一：露点温度计算（日常主用）
+       ========================================================================== */
+    .p1-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+    }
+
+    .p1-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .p1-input {
+      width: 100%;
+      height: 48px;
+      padding: 0 38px 0 14px;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-main);
+      background: var(--bg-subtle);
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-md);
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+
+    .p1-input:focus {
+      background: #ffffff;
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .p1-unit {
+      position: absolute;
+      right: 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      width: 100%;
+      height: 48px;
+      margin-top: 14px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.42);
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.985);
+      opacity: 0.92;
+    }
+
+    .p1-result {
+      margin-top: 16px;
+      padding: 18px 16px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+      border: 1px solid #bfdbfe;
+      text-align: center;
+    }
+
+    .p1-result-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e40af;
+    }
+
+    .p1-result-value-wrap {
+      margin-top: 4px;
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .p1-result-value {
+      font-size: 40px;
+      font-weight: 800;
+      line-height: 1.15;
+      color: var(--primary-dark);
+      letter-spacing: -0.02em;
+    }
+
+    .p1-result-unit {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .p1-summary {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #bfdbfe;
+      font-size: 13.5px;
+      color: #334155;
+      line-height: 1.5;
+    }
+
+    .p1-summary strong {
+      color: var(--primary-dark);
+      font-weight: 800;
+    }
+
+    /* ==========================================================================
+       板块二：三参数互推与滑动模拟（辅助推算）
+       ========================================================================== */
+    .p2-hint {
+      margin: -6px 0 14px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .p2-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .p2-card {
+      background: #ffffff;
+      border: 1.5px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 13px 14px 12px;
+      cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    /* 当前选中的“待计算”目标卡片 */
+    .p2-card.is-target {
+      background: var(--bg-target);
+      border-color: var(--primary);
+      box-shadow: 0 3px 12px -2px rgba(37, 99, 235, 0.14);
+    }
+
+    .p2-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .p2-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      user-select: none;
+    }
+
+    .radio-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: border-color 0.18s ease;
+    }
+
+    .radio-dot::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      transform: scale(0);
+      transition: transform 0.18s ease;
+    }
+
+    .p2-card.is-target .radio-dot {
+      border-color: var(--primary);
+    }
+
+    .p2-card.is-target .radio-dot::after {
+      transform: scale(1);
+    }
+
+    .p2-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .p2-head-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      user-select: none;
+    }
+
+    .p2-range-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .p2-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: var(--text-muted);
+      transition: all 0.18s ease;
+    }
+
+    .p2-card.is-target .p2-tag {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .p2-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .p2-input-wrap {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+
+    .p2-input {
+      width: 100%;
+      height: 42px;
+      padding: 0 36px 0 12px;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-main);
+      background: var(--bg-subtle);
+      border: 1.5px solid var(--border-light);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+
+    .p2-input:focus {
+      background: #ffffff;
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .p2-card.is-target .p2-input {
+      background: #ffffff;
+      border-color: #93c5fd;
+      color: var(--primary-dark);
+    }
+
+    .p2-unit {
+      position: absolute;
+      right: 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .p2-card.is-target .p2-unit {
+      color: var(--primary);
+    }
+
+    /* 触控友好滑块 */
+    .slider-wrap {
+      padding: 2px 2px 0;
+    }
+
+    .p2-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      outline: none;
+      cursor: pointer;
+      margin: 6px 0 6px;
+      touch-action: pan-y;
+    }
+
+    .p2-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid var(--primary);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .p2-slider::-webkit-slider-thumb:active {
+      transform: scale(1.14);
+      box-shadow: 0 3px 12px rgba(37, 99, 235, 0.45);
+    }
+
+    .p2-slider::-moz-range-thumb {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid var(--primary);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+      cursor: pointer;
+    }
+
+    /* 清晰可见的滑块刻度标签 */
+    .slider-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    /* 板块二底部结果说明区 */
+    .p2-summary {
+      margin-top: 14px;
+      padding: 13px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      font-size: 14px;
+      color: var(--text-sub);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .p2-summary-highlight {
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    /* 计算完成脉冲高亮反馈 */
+    .pulse-highlight {
+      animation: pulseGlow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes pulseGlow {
+      0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.32); }
+      50% { box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.14); }
+      100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    }
+
+    @media (max-width: 359px) {
+      .p1-inputs {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <h1>露点温度计算工具</h1>
+    </header>
+
+    <!-- ======================================================================
+         板块一（日常主用）：露点温度计算
+         ====================================================================== -->
+    <section class="card card-primary" aria-labelledby="p1-title">
+      <div class="card-head">
+        <h2 id="p1-title" class="card-title">露点温度计算</h2>
+        <span class="badge-primary">日常主用</span>
+      </div>
+
+      <div class="p1-inputs">
+        <div class="field-group">
+          <label for="p1-t" class="field-label">温度 (℃)</label>
+          <div class="p1-input-wrap">
+            <input type="number" id="p1-t" class="p1-input tabular-nums" step="0.1" inputmode="decimal" value="21.1" placeholder="例如 21.1">
+            <span class="p1-unit">℃</span>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="p1-rh" class="field-label">相对湿度 (%)</label>
+          <div class="p1-input-wrap">
+            <input type="number" id="p1-rh" class="p1-input tabular-nums" step="0.1" inputmode="decimal" value="7.6" placeholder="例如 7.6">
+            <span class="p1-unit">%</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="p1-calc-btn" class="btn-primary">计算露点温度</button>
+
+      <!-- 板块一错误提示 -->
+      <div id="p1-error" class="msg-box msg-error" role="alert">
+        <svg class="msg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span id="p1-error-text"></span>
+      </div>
+
+      <!-- 板块一大号结果展示区 -->
+      <div id="p1-result-box" class="p1-result" aria-live="polite">
+        <div class="p1-result-label">露点温度</div>
+        <div class="p1-result-value-wrap">
+          <span id="p1-result-val" class="p1-result-value tabular-nums">-15.1</span>
+          <span class="p1-result-unit">℃</span>
+        </div>
+        <div id="p1-summary" class="p1-summary tabular-nums">
+          温度 21.1 ℃，相对湿度 7.6 %，露点温度 <strong>-15.1 ℃</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         板块二（辅助推算）：三参数互推与滑动模拟
+         ====================================================================== -->
+    <section class="card card-secondary" aria-labelledby="p2-title">
+      <div class="card-head">
+        <h2 id="p2-title" class="card-title">三参数互推与滑动模拟</h2>
+        <span class="badge-secondary">辅助推算</span>
+      </div>
+
+      <p class="p2-hint">点击选中任意一项作为【待计算】目标，可直接输入计算，或拖动滑块实时查看。</p>
+
+      <div class="p2-list" role="radiogroup" aria-label="选择待计算的参数">
+        <!-- 卡片 A：温度 (滑块 10 ~ 35 ℃) -->
+        <div id="p2-card-t" class="p2-card" data-key="t" role="radio" aria-checked="false">
+          <div class="p2-card-head">
+            <div class="p2-head-left">
+              <span class="radio-dot" aria-hidden="true"></span>
+              <span class="p2-name">温度 (℃)</span>
+            </div>
+            <div class="p2-head-right">
+              <span class="p2-range-hint tabular-nums">滑块 10~35℃</span>
+              <span id="p2-tag-t" class="p2-tag">已知</span>
+            </div>
+          </div>
+          <div class="p2-input-row">
+            <div class="p2-input-wrap">
+              <input type="number" id="p2-input-t" class="p2-input tabular-nums" step="0.1" inputmode="decimal" value="21.1" aria-label="温度输入">
+              <span class="p2-unit">℃</span>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="p2-slider-t" class="p2-slider" min="10" max="35" step="0.1" value="21.1" aria-label="温度滑块">
+            <div class="slider-ticks tabular-nums">
+              <span>10℃</span>
+              <span>18℃</span>
+              <span>25℃</span>
+              <span>35℃</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片 B：相对湿度 (滑块 0.1 ~ 100 %) -->
+        <div id="p2-card-rh" class="p2-card" data-key="rh" role="radio" aria-checked="false">
+          <div class="p2-card-head">
+            <div class="p2-head-left">
+              <span class="radio-dot" aria-hidden="true"></span>
+              <span class="p2-name">相对湿度 (%)</span>
+            </div>
+            <div class="p2-head-right">
+              <span class="p2-range-hint tabular-nums">滑块 0.1~100%</span>
+              <span id="p2-tag-rh" class="p2-tag">已知</span>
+            </div>
+          </div>
+          <div class="p2-input-row">
+            <div class="p2-input-wrap">
+              <input type="number" id="p2-input-rh" class="p2-input tabular-nums" step="0.1" inputmode="decimal" value="7.6" aria-label="相对湿度输入">
+              <span class="p2-unit">%</span>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="p2-slider-rh" class="p2-slider" min="0.1" max="100" step="0.1" value="7.6" aria-label="相对湿度滑块">
+            <div class="slider-ticks tabular-nums">
+              <span>0.1%</span>
+              <span>25%</span>
+              <span>50%</span>
+              <span>75%</span>
+              <span>100%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片 C：露点温度 (滑块 -45 ~ 25 ℃) -->
+        <div id="p2-card-td" class="p2-card is-target" data-key="td" role="radio" aria-checked="true">
+          <div class="p2-card-head">
+            <div class="p2-head-left">
+              <span class="radio-dot" aria-hidden="true"></span>
+              <span class="p2-name">露点温度 (℃)</span>
+            </div>
+            <div class="p2-head-right">
+              <span class="p2-range-hint tabular-nums">滑块 -45~25℃</span>
+              <span id="p2-tag-td" class="p2-tag">待计算</span>
+            </div>
+          </div>
+          <div class="p2-input-row">
+            <div class="p2-input-wrap">
+              <input type="number" id="p2-input-td" class="p2-input tabular-nums" step="0.1" inputmode="decimal" value="-15.1" aria-label="露点温度输入">
+              <span class="p2-unit">℃</span>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="p2-slider-td" class="p2-slider" min="-45" max="25" step="0.1" value="-15.1" aria-label="露点温度滑块">
+            <div class="slider-ticks tabular-nums">
+              <span>-45℃</span>
+              <span>-25℃</span>
+              <span>-5℃</span>
+              <span>10℃</span>
+              <span>25℃</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 板块二动态计算按钮 -->
+      <button type="button" id="p2-calc-btn" class="btn-primary">计算露点温度</button>
+
+      <!-- 板块二提示条（错误 / 饱和边界温和提示） -->
+      <div id="p2-msg" class="msg-box" role="alert">
+        <svg class="msg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span id="p2-msg-text"></span>
+      </div>
+
+      <!-- 板块二完整数据说明框 -->
+      <div id="p2-summary" class="p2-summary tabular-nums" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ========================================================================
+         1. 核心物理公式：标准水面马格努斯公式（a = 17.625, b = 243.04）
+         ======================================================================== */
+      const A = 17.625;
+      const B = 243.04;
+
+      // 已知温度 T (℃) 和相对湿度 RH (%)，计算露点温度 Td (℃)
+      function calcTd(T, RH) {
+        const gamma = Math.log(RH / 100) + (A * T) / (B + T);
+        if (A - gamma <= 0) return NaN;
+        return (B * gamma) / (A - gamma);
+      }
+
+      // 已知温度 T (℃) 和露点温度 Td (℃)，计算相对湿度 RH (%)
+      function calcRH(T, Td) {
+        return 100 * Math.exp((A * Td) / (B + Td) - (A * T) / (B + T));
+      }
+
+      // 已知露点温度 Td (℃) 和相对湿度 RH (%)，计算温度 T (℃)
+      function calcT(Td, RH) {
+        const delta = (A * Td) / (B + Td) - Math.log(RH / 100);
+        if (A - delta <= 0) return NaN;
+        return (B * delta) / (A - delta);
+      }
+
+      /* ========================================================================
+         2. 数值解析与格式化辅助函数
+         ======================================================================== */
+      function parseVal(str) {
+        if (typeof str !== 'string') return NaN;
+        const trimmed = str.trim();
+        if (trimmed === '') return NaN;
+        const n = Number(trimmed);
+        return Number.isFinite(n) ? n : NaN;
+      }
+
+      function formatTemp(val) {
+        return Number(val).toFixed(1);
+      }
+
+      // 电池实验室极低湿（<1%）保留2位小数，其余保留1位小数
+      function formatRH(val) {
+        const n = Number(val);
+        return n < 1 ? n.toFixed(2) : n.toFixed(1);
+      }
+
+      function clamp(val, min, max) {
+        return Math.min(Math.max(val, min), max);
+      }
+
+      function triggerPulse(el) {
+        el.classList.remove('pulse-highlight');
+        void el.offsetWidth;
+        el.classList.add('pulse-highlight');
+      }
+
+      /* ========================================================================
+         3. 板块一：日常主用露点计算
+         ======================================================================== */
+      const p1InputT = document.getElementById('p1-t');
+      const p1InputRH = document.getElementById('p1-rh');
+      const p1CalcBtn = document.getElementById('p1-calc-btn');
+      const p1ErrorBox = document.getElementById('p1-error');
+      const p1ErrorText = document.getElementById('p1-error-text');
+      const p1ResultBox = document.getElementById('p1-result-box');
+      const p1ResultVal = document.getElementById('p1-result-val');
+      const p1Summary = document.getElementById('p1-summary');
+
+      function showP1Error(msg) {
+        p1ErrorText.textContent = msg;
+        p1ErrorBox.classList.add('visible');
+      }
+
+      function hideP1Error() {
+        p1ErrorBox.classList.remove('visible');
+        p1ErrorText.textContent = '';
+      }
+
+      function calculateP1(shouldPulse) {
+        hideP1Error();
+        const T = parseVal(p1InputT.value);
+        const RH = parseVal(p1InputRH.value);
+
+        if (Number.isNaN(T) || Number.isNaN(RH)) {
+          showP1Error('请输入有效的温度和相对湿度数值');
+          return;
+        }
+        if (RH <= 0 || RH > 100) {
+          showP1Error('相对湿度需大于 0% 且不超过 100%');
+          return;
+        }
+        if (T < -20 || T > 60) {
+          showP1Error('温度需在 -20 ~ 60 ℃ 范围内');
+          return;
+        }
+
+        const Td = calcTd(T, RH);
+        if (!Number.isFinite(Td)) {
+          showP1Error('输入数值超出有效计算范围');
+          return;
+        }
+
+        const tStr = formatTemp(T);
+        const rhStr = formatRH(RH);
+        const tdStr = formatTemp(Td);
+
+        p1ResultVal.textContent = tdStr;
+        p1Summary.innerHTML =
+          '温度 ' + tStr + ' ℃，相对湿度 ' + rhStr + ' %，露点温度 <strong>' + tdStr + ' ℃</strong>';
+
+        if (shouldPulse !== false) {
+          triggerPulse(p1ResultBox);
+        }
+      }
+
+      p1CalcBtn.addEventListener('click', function () {
+        calculateP1(true);
+      });
+
+      [p1InputT, p1InputRH].forEach(function (input) {
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            input.blur();
+            calculateP1(true);
+          }
+        });
+      });
+
+      /* ========================================================================
+         4. 板块二：三参数互推与滑动模拟
+         ======================================================================== */
+      const DEFAULT_T = 21.1;
+      const DEFAULT_RH = 7.6;
+
+      let p2Target = 'td'; // 'td' | 'rh' | 't'
+      const p2State = {
+        t: DEFAULT_T,
+        rh: DEFAULT_RH,
+        td: calcTd(DEFAULT_T, DEFAULT_RH)
+      };
+
+      const p2BtnLabels = {
+        td: '计算露点温度',
+        rh: '计算相对湿度',
+        t: '计算温度'
+      };
+
+      const p2CalcBtn = document.getElementById('p2-calc-btn');
+      const p2MsgBox = document.getElementById('p2-msg');
+      const p2MsgText = document.getElementById('p2-msg-text');
+      const p2Summary = document.getElementById('p2-summary');
+
+      const p2Cards = {
+        t: document.getElementById('p2-card-t'),
+        rh: document.getElementById('p2-card-rh'),
+        td: document.getElementById('p2-card-td')
+      };
+
+      const p2Tags = {
+        t: document.getElementById('p2-tag-t'),
+        rh: document.getElementById('p2-tag-rh'),
+        td: document.getElementById('p2-tag-td')
+      };
+
+      const p2Inputs = {
+        t: document.getElementById('p2-input-t'),
+        rh: document.getElementById('p2-input-rh'),
+        td: document.getElementById('p2-input-td')
+      };
+
+      const p2Sliders = {
+        t: document.getElementById('p2-slider-t'),
+        rh: document.getElementById('p2-slider-rh'),
+        td: document.getElementById('p2-slider-td')
+      };
+
+      function showP2Msg(msg, type) {
+        p2MsgBox.classList.remove('msg-error', 'msg-warn');
+        p2MsgBox.classList.add(type === 'warn' ? 'msg-warn' : 'msg-error', 'visible');
+        p2MsgText.textContent = msg;
+      }
+
+      function hideP2Msg() {
+        p2MsgBox.classList.remove('visible', 'msg-error', 'msg-warn');
+        p2MsgText.textContent = '';
+      }
+
+      function updateSliderFill(sliderEl) {
+        const min = parseFloat(sliderEl.min);
+        const max = parseFloat(sliderEl.max);
+        const val = parseFloat(sliderEl.value);
+        const pct = clamp(((val - min) / (max - min)) * 100, 0, 100);
+        sliderEl.style.background =
+          'linear-gradient(to right, #2563eb 0%, #2563eb ' + pct + '%, #cbd5e1 ' + pct + '%, #cbd5e1 100%)';
+      }
+
+      function syncSlider(key, exactVal) {
+        const el = p2Sliders[key];
+        const min = parseFloat(el.min);
+        const max = parseFloat(el.max);
+        // 仅在视觉上限制滑块位置，保留输入框与结果中的精确数值
+        el.value = clamp(exactVal, min, max);
+        updateSliderFill(el);
+      }
+
+      function setP2Target(targetKey) {
+        p2Target = targetKey;
+        p2CalcBtn.textContent = p2BtnLabels[targetKey];
+
+        ['t', 'rh', 'td'].forEach(function (key) {
+          const isTarget = key === targetKey;
+          p2Cards[key].classList.toggle('is-target', isTarget);
+          p2Cards[key].setAttribute('aria-checked', isTarget ? 'true' : 'false');
+          p2Tags[key].textContent = isTarget ? '待计算' : '已知';
+        });
+      }
+
+      function updateP2Summary() {
+        const tStr = formatTemp(p2State.t) + ' ℃';
+        const rhStr = formatRH(p2State.rh) + ' %';
+        const tdStr = formatTemp(p2State.td) + ' ℃';
+
+        const tPart = p2Target === 't' ? '温度 <span class="p2-summary-highlight">' + tStr + '</span>' : '温度 ' + tStr;
+        const rhPart = p2Target === 'rh' ? '相对湿度 <span class="p2-summary-highlight">' + rhStr + '</span>' : '相对湿度 ' + rhStr;
+        const tdPart = p2Target === 'td' ? '露点温度 <span class="p2-summary-highlight">' + tdStr + '</span>' : '露点温度 ' + tdStr;
+
+        p2Summary.innerHTML = tPart + '，' + rhPart + '，' + tdPart;
+      }
+
+      function renderP2(pulseTarget) {
+        p2Inputs.t.value = formatTemp(p2State.t);
+        p2Inputs.rh.value = formatRH(p2State.rh);
+        p2Inputs.td.value = formatTemp(p2State.td);
+
+        syncSlider('t', p2State.t);
+        syncSlider('rh', p2State.rh);
+        syncSlider('td', p2State.td);
+        updateP2Summary();
+
+        if (pulseTarget) {
+          triggerPulse(p2Cards[p2Target]);
+          triggerPulse(p2Summary);
+        }
+      }
+
+      // 方式一：点击按钮或按回车，根据两个“已知”输入框精确计算“待计算”项
+      function calculateP2FromInputs() {
+        hideP2Msg();
+
+        if (p2Target === 'td') {
+          const T = parseVal(p2Inputs.t.value);
+          const RH = parseVal(p2Inputs.rh.value);
+
+          if (Number.isNaN(T) || Number.isNaN(RH)) {
+            showP2Msg('请输入有效的温度和相对湿度', 'error');
+            return;
+          }
+          if (T < -20 || T > 60) {
+            showP2Msg('温度需在 -20 ~ 60 ℃ 范围内', 'error');
+            return;
+          }
+          if (RH < 0.01 || RH > 100) {
+            showP2Msg('相对湿度需在 0.01 ~ 100 % 范围内', 'error');
+            return;
+          }
+
+          const Td = calcTd(T, RH);
+          if (!Number.isFinite(Td)) {
+            showP2Msg('当前输入超出有效计算范围', 'error');
+            return;
+          }
+
+          p2State.t = T;
+          p2State.rh = RH;
+          p2State.td = Td;
+          renderP2(true);
+
+        } else if (p2Target === 'rh') {
+          const T = parseVal(p2Inputs.t.value);
+          const Td = parseVal(p2Inputs.td.value);
+
+          if (Number.isNaN(T) || Number.isNaN(Td)) {
+            showP2Msg('请输入有效的温度和露点温度', 'error');
+            return;
+          }
+          if (T < -20 || T > 60) {
+            showP2Msg('温度需在 -20 ~ 60 ℃ 范围内', 'error');
+            return;
+          }
+          if (Td < -80 || Td > 50) {
+            showP2Msg('露点温度需在 -80 ~ 50 ℃ 范围内', 'error');
+            return;
+          }
+
+          let RH;
+          if (Td > T) {
+            RH = 100;
+            showP2Msg('提示：露点温度不能高于室温（已按饱和 100% 限制）', 'warn');
+          } else {
+            RH = calcRH(T, Td);
+            if (RH > 100) RH = 100;
+          }
+
+          p2State.t = T;
+          p2State.td = Td;
+          p2State.rh = RH;
+          renderP2(true);
+
+        } else if (p2Target === 't') {
+          const Td = parseVal(p2Inputs.td.value);
+          const RH = parseVal(p2Inputs.rh.value);
+
+          if (Number.isNaN(Td) || Number.isNaN(RH)) {
+            showP2Msg('请输入有效的露点温度和相对湿度', 'error');
+            return;
+          }
+          if (Td < -80 || Td > 50) {
+            showP2Msg('露点温度需在 -80 ~ 50 ℃ 范围内', 'error');
+            return;
+          }
+          if (RH < 0.01 || RH > 100) {
+            showP2Msg('相对湿度需在 0.01 ~ 100 % 范围内', 'error');
+            return;
+          }
+
+          const T = calcT(Td, RH);
+          if (!Number.isFinite(T) || T < -80 || T > 150) {
+            showP2Msg('推算出的温度超出物理合理范围', 'error');
+            return;
+          }
+
+          p2State.td = Td;
+          p2State.rh = RH;
+          p2State.t = T;
+          renderP2(true);
+        }
+      }
+
+      // 方式二：拖动任意滑块实时联动计算
+      function handleP2Slider(draggedKey) {
+        hideP2Msg();
+        const val = parseFloat(p2Sliders[draggedKey].value);
+
+        // 智能自动切换：如果拖动了当前标记为“待计算”的滑块，自动切换目标
+        if (draggedKey === p2Target) {
+          if (draggedKey === 'td') {
+            setP2Target('rh');
+          } else {
+            setP2Target('td');
+          }
+        }
+
+        // 先更新当前拖动参数的值
+        p2State[draggedKey] = val;
+
+        // 根据当前“待计算”目标实时重算
+        if (p2Target === 'td') {
+          const Td = calcTd(p2State.t, p2State.rh);
+          if (Number.isFinite(Td)) {
+            p2State.td = Td;
+          }
+        } else if (p2Target === 'rh') {
+          if (p2State.td > p2State.t) {
+            p2State.rh = 100;
+            showP2Msg('提示：露点温度不能高于室温（已按饱和 100% 限制）', 'warn');
+          } else {
+            const RH = calcRH(p2State.t, p2State.td);
+            if (Number.isFinite(RH)) {
+              p2State.rh = RH > 100 ? 100 : RH;
+            }
+          }
+        } else if (p2Target === 't') {
+          const T = calcT(p2State.td, p2State.rh);
+          if (Number.isFinite(T)) {
+            p2State.t = T;
+          }
+        }
+
+        renderP2(false);
+      }
+
+      // 绑定卡片点击、滑块拖动、输入框回车事件
+      ['t', 'rh', 'td'].forEach(function (key) {
+        p2Cards[key].addEventListener('click', function (e) {
+          // 点击输入框或滑块时不触发切换选中
+          if (e.target.closest('input')) return;
+          if (p2Target !== key) {
+            hideP2Msg();
+            setP2Target(key);
+            updateP2Summary();
+          }
+        });
+
+        p2Sliders[key].addEventListener('input', function () {
+          handleP2Slider(key);
+        });
+
+        p2Inputs[key].addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            p2Inputs[key].blur();
+            calculateP2FromInputs();
+          }
+        });
+      });
+
+      p2CalcBtn.addEventListener('click', calculateP2FromInputs);
+
+      // 页面初始化
+      calculateP1(false);
+      setP2Target('td');
+      renderP2(false);
+    })();
+  </script>
+</body>
+</html>
